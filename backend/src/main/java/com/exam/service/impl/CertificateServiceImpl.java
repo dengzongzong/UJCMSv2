@@ -823,15 +823,19 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
         c.setId(dto.getId());
         if (StringUtils.hasText(dto.getName())) c.setName(dto.getName());
         // 身份证号变化时,强制从身份证号提取性别和出生日期(与前端自动提取行为一致);
-        // 身份证号未变化时,出生日期尊重编辑页手动修改的值(dto 有值则用手动值)
+        // 身份证号未变化时,性别/出生日期尊重编辑页手动修改的值(dto 有值则用手动值)
         if (StringUtils.hasText(dto.getIdCard())) {
             String idCard = dto.getIdCard().trim();
             boolean idCardChanged = !idCard.equals(exist.getIdCard());
             c.setIdCard(idCard);
-            // 强制从身份证号提取性别
-            Integer extractedGender = CertificateNumberServiceImpl.extractGenderFromIdCard(idCard);
-            if (extractedGender != null) {
-                c.setGender(extractedGender);
+            // 性别: 身份证号变化时重新提取;未变化时允许手动修改
+            if (idCardChanged) {
+                Integer extractedGender = CertificateNumberServiceImpl.extractGenderFromIdCard(idCard);
+                if (extractedGender != null) {
+                    c.setGender(extractedGender);
+                }
+            } else if (dto.getGender() != null) {
+                c.setGender(dto.getGender());
             }
             // 出生日期: 身份证号变化时重新提取;未变化时允许手动修改
             String birthday = extractBirthdayFromIdCard(idCard);
@@ -887,8 +891,8 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
         // certNo / studentNo 同理:虽然上面已 setCertNo/setStudentNo 赋值到实体,
         // 但因 updateById 默认 NOT_NULL 策略,在实体该字段为 null(被前端清空/历史空值)时
         // 会被忽略,导致"提交成功但值未变"。这里用带条件的 set 强制写入,确保修改一定落库。
-        // gender / birthDate: gender 仍强制取身份证提取值; birthDate 为身份证提取值或编辑页手动修改值
-        // (身份证号未变化时,update 上方逻辑会采用 dto.birthDate 手动值),条件 set 确保非空时一定落库
+        // gender / birthDate: 身份证号变化时为身份证提取值,未变化时为编辑页手动修改值
+        // (见 update 上方逻辑),条件 set 确保非空时一定落库
         this.update(new LambdaUpdateWrapper<Certificate>()
                 .eq(Certificate::getId, dto.getId())
                 .set(Certificate::getTemplateId, dto.getTemplateId())

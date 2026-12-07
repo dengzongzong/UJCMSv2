@@ -17,7 +17,7 @@
             <el-radio :label="1">男</el-radio>
             <el-radio :label="2">女</el-radio>
           </el-radio-group>
-          <span style="margin-left:8px;color:#999;font-size:12px">输入身份证号后自动识别</span>
+          <span style="margin-left:8px;color:#999;font-size:12px">身份证号变化时自动识别,也支持手动修改</span>
         </el-form-item>
         <el-form-item label="出生日期">
           <el-input
