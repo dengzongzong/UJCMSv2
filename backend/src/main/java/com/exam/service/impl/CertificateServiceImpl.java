@@ -2333,14 +2333,14 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
         head.add(Arrays.asList("证书二维码生成3（选填）"));
         head.add(Arrays.asList("学员考试二维码（选填）"));
         // 证书类型: 动态获取系统设置中的证书类型名称
-        String typeHint = "证书类型（必填）";
+        String typeHint = "证书类型（选填）";
         try {
             List<String> typeNames = certificateTypeService.listAll().stream()
                     .filter(t -> t.getStatus() == null || t.getStatus() == 1)
                     .map(t -> t.getName())
                     .collect(java.util.stream.Collectors.toList());
             if (!typeNames.isEmpty()) {
-                typeHint = "证书类型（必填，可选值：" + String.join("/", typeNames) + "）";
+                typeHint = "证书类型（选填，可选值：" + String.join("/", typeNames) + "）";
             }
         } catch (Exception e) { log.warn("学生导入模板获取证书类型失败: {}", e.getMessage()); }
         head.add(Arrays.asList(typeHint));

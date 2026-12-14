@@ -194,6 +194,10 @@ public class StudentManageServiceImpl extends ServiceImpl<StudentMapper, Student
         }
         // 子管理员只能创建自己授权证书类型的学生
         adminScopeService.checkCertType(student.getCertType());
+        // 证书类型为选填:空串归一化为 null(避免脏空串数据)
+        if (student.getCertType() != null && !StringUtils.hasText(student.getCertType())) {
+            student.setCertType(null);
+        }
         // 手机号为选填字段:为空时存 null(避免 uk_phone 唯一约束在多个空串上冲突)
         if (!StringUtils.hasText(student.getPhone())) {
             student.setPhone(null);
@@ -424,9 +428,9 @@ public class StudentManageServiceImpl extends ServiceImpl<StudentMapper, Student
         }
         // 子管理员只能操作自己授权证书类型的学生
         adminScopeService.checkCertType(exist.getCertType());
-        // 证书类型变更时也要校验新类型在授权范围内
-        if (student.getCertType() != null && !student.getCertType().equals(exist.getCertType())) {
-            adminScopeService.checkCertType(student.getCertType());
+        // 证书类型变更时也要校验新类型在授权范围内(传空串视为清空,子管理员清空会被拦截)
+        if (student.getCertType() != null && !student.getCertType().trim().equals(exist.getCertType())) {
+            adminScopeService.checkCertType(student.getCertType().trim());
         }
         // 保存旧值,用于同步到证书表(匹配旧姓名+旧身份证号的证书记录)
         String oldName = exist.getName();
@@ -453,9 +457,15 @@ public class StudentManageServiceImpl extends ServiceImpl<StudentMapper, Student
         if (student.getIdCard() != null) {
             exist.setIdCard(StringUtils.hasText(student.getIdCard()) ? student.getIdCard().trim() : null);
         }
-        // 证书类型(允许设置为空)
+        // 证书类型(允许设置为空: 空串归一化为 null; updateById 默认忽略 null 字段,清空需显式写库)
+        boolean clearCertType = false;
         if (student.getCertType() != null) {
-            exist.setCertType(student.getCertType());
+            if (StringUtils.hasText(student.getCertType())) {
+                exist.setCertType(student.getCertType().trim());
+            } else {
+                exist.setCertType(null);
+                clearCertType = true;
+            }
         }
         if (student.getProfessionId() != null) {
             exist.setProfessionId(student.getProfessionId());
@@ -475,6 +485,12 @@ public class StudentManageServiceImpl extends ServiceImpl<StudentMapper, Student
             exist.setPassword(BCrypt.hashpw(student.getPassword()));
         }
         this.updateById(exist);
+        // 清空证书类型: 显式写 null(updateById 的 NOT_NULL 策略不会更新 null 字段)
+        if (clearCertType) {
+            this.update(new LambdaUpdateWrapper<Student>()
+                    .eq(Student::getId, student.getId())
+                    .set(Student::getCertType, null));
+        }
         // 5) 多专业关联: 如果传入 professionIds 则先删后插
         if (student.getProfessionIds() != null) {
             studentProfessionMapper.delete(new LambdaQueryWrapper<StudentProfession>()
