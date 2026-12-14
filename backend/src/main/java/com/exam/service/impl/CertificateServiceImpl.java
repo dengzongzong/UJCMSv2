@@ -492,7 +492,9 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
             if (scopeCertTypes.isEmpty()) {
                 return new PageResult<>(new Page<>(page, size));
             }
-            w.in(Certificate::getCertType, scopeCertTypes);
+            w.and(x -> x.in(Certificate::getCertType, scopeCertTypes)
+                    .or().isNull(Certificate::getCertType)
+                    .or().eq(Certificate::getCertType, ""));
         }
         // 导入时间范围查询(支持小时级别: yyyy-MM-dd HH:mm:ss)
         DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -538,7 +540,9 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
             if (scopeCertTypes.isEmpty()) {
                 return new PageResult<>(new Page<>(page, size));
             }
-            w.in(Certificate::getCertType, scopeCertTypes);
+            w.and(x -> x.in(Certificate::getCertType, scopeCertTypes)
+                    .or().isNull(Certificate::getCertType)
+                    .or().eq(Certificate::getCertType, ""));
         }
         // 导入时间范围查询(支持小时级别)
         DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -1276,7 +1280,9 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
             if (scopeCertTypes.isEmpty()) {
                 return new ArrayList<>();
             }
-            w.in(Certificate::getCertType, scopeCertTypes);
+            w.and(x -> x.in(Certificate::getCertType, scopeCertTypes)
+                    .or().isNull(Certificate::getCertType)
+                    .or().eq(Certificate::getCertType, ""));
         }
         if (StringUtils.hasText(issueDateStart)) {
             w.ge(Certificate::getIssueDate, parseDate(issueDateStart));
@@ -1533,7 +1539,9 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
                 if (scopeCertTypes.isEmpty()) {
                     return;
                 }
-                w.in(Certificate::getCertType, scopeCertTypes);
+                w.and(x -> x.in(Certificate::getCertType, scopeCertTypes)
+                        .or().isNull(Certificate::getCertType)
+                        .or().eq(Certificate::getCertType, ""));
             }
             if (StringUtils.hasText(issueDateStart)) {
                 w.ge(Certificate::getIssueDate, parseDate(issueDateStart));

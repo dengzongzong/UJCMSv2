@@ -65,21 +65,22 @@ public class AdminScopeService {
         return scope == null;
     }
 
-    /** 判断证书类型是否在授权范围内(超管永远返回 true) */
+    /** 判断证书类型是否在授权范围内(超管永远返回 true; 未指定证书类型视为公共未分类数据, 也允许) */
     public boolean canOperateCertType(String certType) {
         List<String> scope = scopeCertTypes();
         if (scope == null) {
             return true;
         }
-        return StringUtils.hasText(certType) && scope.contains(certType.trim());
+        // 未指定证书类型: 不参与按类型划分的权限范围, 任何管理员都可操作
+        if (!StringUtils.hasText(certType)) {
+            return true;
+        }
+        return scope.contains(certType.trim());
     }
 
     /** 校验证书类型是否在授权范围内, 不在则抛异常(用于新增/修改等写操作) */
     public void checkCertType(String certType) {
         if (!canOperateCertType(certType)) {
-            if (!StringUtils.hasText(certType)) {
-                throw new BusinessException("未指定证书类型, 无法操作");
-            }
             throw new BusinessException("无权限操作该证书类型(" + certType.trim() + ")");
         }
     }

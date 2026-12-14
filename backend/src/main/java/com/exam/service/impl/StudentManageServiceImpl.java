@@ -103,9 +103,14 @@ public class StudentManageServiceImpl extends ServiceImpl<StudentMapper, Student
         LambdaQueryWrapper<Student> wrapper = new LambdaQueryWrapper<Student>()
                 .like(StringUtils.hasText(dto.getPhone()), Student::getPhone, dto.getPhone())
                 .eq(dto.getStatus() != null, Student::getStatus, dto.getStatus())
-                .in(scopeCertTypes != null, Student::getCertType, scopeCertTypes)
                 .orderByDesc(Student::getCreateTime)
                 .orderByDesc(Student::getId);
+        // 子管理员证书类型范围过滤: 未指定证书类型的学生视为未分类公共数据, 一并可见
+        if (scopeCertTypes != null) {
+            wrapper.and(w -> w.in(Student::getCertType, scopeCertTypes)
+                    .or().isNull(Student::getCertType)
+                    .or().eq(Student::getCertType, ""));
+        }
         if (studentIdsByProfession != null) {
             wrapper.in(Student::getId, studentIdsByProfession);
         }

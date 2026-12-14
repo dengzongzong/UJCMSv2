@@ -668,10 +668,8 @@ export default {
         },
         rules: {
           name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
-          // 证书类型: 可指定可不指定(超管); 子管理员按类型划分数据权限,仍必填
-          certType: this.$store.getters.isSuper === 1
-            ? [{ required: false }]
-            : [{ required: true, message: '请选择证书类型', trigger: 'change' }],
+          // 证书类型: 可指定可不指定; 不选则作为未分类公共数据
+          certType: [{ required: false }],
           phone: [
             { pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' }
           ],
@@ -719,10 +717,8 @@ export default {
         },
         rules: {
           name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
-          // 证书类型: 可指定可不指定(超管); 子管理员按类型划分数据权限,仍必填
-          certType: this.$store.getters.isSuper === 1
-            ? [{ required: false }]
-            : [{ required: true, message: '请选择证书类型', trigger: 'change' }],
+          // 证书类型: 可指定可不指定; 不选则作为未分类公共数据
+          certType: [{ required: false }],
           phone: [
             { pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' }
           ],
