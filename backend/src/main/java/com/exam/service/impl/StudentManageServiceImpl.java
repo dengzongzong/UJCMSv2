@@ -855,6 +855,26 @@ public class StudentManageServiceImpl extends ServiceImpl<StudentMapper, Student
     }
 
     @Override
+    public Map<String, Object> previewImportFromExcel(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException("文件不能为空");
+        }
+        // 只解析统计,不入库
+        com.exam.dto.CertificateImportResult parseResult = certificateService.parseStudentExcel(file);
+        List<com.exam.dto.CertificateImportRow> validRows = parseResult.getPendingRows();
+        List<com.exam.dto.CertificateImportRow> failedRows = parseResult.getFailedRows();
+        int total = validRows == null ? 0 : validRows.size();
+        long noCertType = validRows == null ? 0 : validRows.stream()
+                .filter(r -> r.getCertType() == null || r.getCertType().trim().isEmpty())
+                .count();
+        Map<String, Object> result = new HashMap<>();
+        result.put("total", total);
+        result.put("noCertType", noCertType);
+        result.put("failedCount", failedRows == null ? 0 : failedRows.size());
+        return result;
+    }
+
+    @Override
     public Map<String, Object> unexamStats() {
         Map<String, Object> result = new HashMap<>();
         result.put("total", baseMapper.countUnexamTotal());

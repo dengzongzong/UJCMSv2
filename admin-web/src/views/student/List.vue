@@ -490,7 +490,7 @@
         <el-button @click="importDialog.visible = false">取 消</el-button>
         <el-button
           type="primary"
-          :loading="importDialog.submitting"
+          :loading="importDialog.submitting || importDialog.previewing"
           @click="submitImport"
       >
         开始导入
@@ -581,6 +581,7 @@ import {
   getStudentExams,
   openExams,
   importStudents,
+  previewImportStudents,
   downloadTemplate,
   getUnexamStats
 } from '@/api/student'
@@ -638,6 +639,7 @@ export default {
       importDialog: {
         visible: false,
         submitting: false,
+        previewing: false,
         file: null,
         result: null
       },
@@ -1236,10 +1238,42 @@ export default {
         this.$message.warning('请先选择 Excel 文件')
         return
       }
-      this.importDialog.submitting = true
-      this.importDialog.result = null
+      // 先解析预览(不入库),提示总人数与未绑定证书类型人数,确认后再真正导入
+      this.importDialog.previewing = true
       const formData = new FormData()
       formData.append('file', this.importDialog.file)
+      previewImportStudents(formData)
+        .then((res) => {
+          const data = (res && res.data) || {}
+          const total = data.total || 0
+          const noCertType = data.noCertType || 0
+          const failedCount = data.failedCount || 0
+          let msg = '共上传 ' + total + ' 人,未绑定证书类型（' + noCertType + '）人'
+          if (failedCount > 0) {
+            msg += ',另有 ' + failedCount + ' 人校验未通过将不会导入'
+          }
+          msg += ',是否继续上传?'
+          return this.$confirm(msg, '上传确认', {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: noCertType > 0 ? 'warning' : 'info'
+          }).then(() => {
+            this.doImport(formData)
+          }).catch(() => {
+            // 用户点取消: 不上传
+          })
+        })
+        .catch((err) => {
+          const msg = (err && err.message) || '文件解析失败,请检查文件格式后重试'
+          this.$alert(msg, '解析失败', { type: 'error' })
+        })
+        .finally(() => {
+          this.importDialog.previewing = false
+        })
+    },
+    doImport(formData) {
+      this.importDialog.submitting = true
+      this.importDialog.result = null
       importStudents(formData)
         .then((res) => {
           const data = (res && res.data) || {}

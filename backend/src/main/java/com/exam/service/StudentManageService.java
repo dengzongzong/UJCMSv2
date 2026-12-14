@@ -94,4 +94,9 @@ public interface StudentManageService extends IService<Student> {
      * 返回导入成功数量和失败列表
      */
     Map<String, Object> importStudentsFromExcel(MultipartFile file);
+
+    /**
+     * 导入前预览:解析Excel统计总人数/未绑定证书类型人数/校验失败人数(不入库)
+     */
+    Map<String, Object> previewImportFromExcel(MultipartFile file);
 }

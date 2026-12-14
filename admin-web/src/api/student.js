@@ -52,6 +52,11 @@ export function importStudents(data) {
   return request({ url: '/admin/student/import', method: 'post', data, headers: { 'Content-Type': 'multipart/form-data' } })
 }
 
+// 导入前预览:统计总人数/未绑定证书类型人数(只解析不入库)
+export function previewImportStudents(data) {
+  return request({ url: '/admin/student/import/preview', method: 'post', data, headers: { 'Content-Type': 'multipart/form-data' } })
+}
+
 export function downloadTemplate() {
   return request({ url: '/admin/student/import/template', method: 'get', responseType: 'blob' })
 }

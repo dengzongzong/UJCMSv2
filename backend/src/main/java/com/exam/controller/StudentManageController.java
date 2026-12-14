@@ -171,6 +171,14 @@ public class StudentManageController {
     }
 
     /**
+     * 导入前预览:统计总人数/未绑定证书类型人数/校验失败人数(不入库)
+     */
+    @PostMapping("/import/preview")
+    public Result<Map<String, Object>> previewImportStudents(@RequestParam("file") MultipartFile file) {
+        return Result.success(studentManageService.previewImportFromExcel(file));
+    }
+
+    /**
      * 批量导入学生（手机号列表方式，前端兼容）
      */
     @PostMapping("/import-batch")
