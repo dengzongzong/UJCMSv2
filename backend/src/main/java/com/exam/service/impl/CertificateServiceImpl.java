@@ -1193,8 +1193,19 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
                 boolean hasInitialPractical = practicalObj != null && StringUtils.hasText(String.valueOf(practicalObj));
                 Object evalObj = extra.get("comprehensiveEvaluation");
                 boolean hasInitialEval = evalObj != null && StringUtils.hasText(String.valueOf(evalObj));
+                // 理论成绩已有指定值(上传时填写/手动编辑)则整条跳过,不覆盖用户数据
+                Object theoryObj = extra.get("theoryScore");
+                boolean hasInitialTheory = (theoryObj != null && StringUtils.hasText(String.valueOf(theoryObj)))
+                        || StringUtils.hasText(cert.getTheoryScore());
+                if (hasInitialTheory) {
+                    log.info("syncTheoryScore 跳过已指定理论成绩的证书: certId={}, idCard={}, 已有成绩={}, 考试分数={}",
+                            cert.getId(), idCard,
+                            StringUtils.hasText(cert.getTheoryScore()) ? cert.getTheoryScore() : theoryObj,
+                            scoreStr);
+                    continue;
+                }
 
-                // 理论成绩: 始终用考试成绩覆盖(用户要求考试后刷新)
+                // 理论成绩: 无指定成绩时才回填考试分数
                 extra.put("theoryScore", scoreStr);
                 // 综合测评: 已有初始数据则不覆盖; 没有则为"合格"
                 if (!hasInitialEval) {
@@ -1217,7 +1228,7 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
                         extra.put("practicalScore", String.valueOf(practicalScore));
                     }
                 }
-                // 同时回写到 certificate 主表字段(始终覆盖理论成绩;实操和综合测评同步更新)
+                // 同时回写到 certificate 主表字段(理论成绩仅在无指定值时回填;实操和综合测评同步更新)
                 Certificate update = new Certificate();
                 update.setId(cert.getId());
                 update.setTheoryScore(scoreStr);

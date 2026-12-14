@@ -478,16 +478,47 @@ public class ExamManageServiceImpl extends ServiceImpl<ExamMapper, Exam> impleme
             if (!openedIds.contains(studentId)) {
                 continue;
             }
-            // 自动考试: 正确率直接随机在 80% ~ 98% 之间(按需求固定区间,不依赖历史表现)
-            double actualAccuracy = 0.80 + random.nextDouble() * 0.18;
-            actualAccuracy = Math.min(0.98, Math.max(0.80, actualAccuracy));
+            // 预取学生/专业/证书: 证书已指定理论成绩(上传数据时填写)则以指定成绩为准,
+            // 该证书的颁发日期同时用于回填交卷时间
+            Student stu = studentMapper.selectById(studentId);
+            Profession prof = exam.getProfessionId() == null ? null : professionMapper.selectById(exam.getProfessionId());
+            Certificate presetCert = null;
+            if (stu != null && StringUtils.hasText(stu.getIdCard()) && prof != null && StringUtils.hasText(prof.getName())) {
+                presetCert = certificateMapper.selectOne(
+                        new LambdaQueryWrapper<Certificate>()
+                                .eq(Certificate::getIdCard, stu.getIdCard())
+                                .eq(Certificate::getProfession, prof.getName())
+                                .orderByDesc(Certificate::getIssueDate)
+                                .last("LIMIT 1"));
+            }
 
-            // 根据正确率计算得分
-            BigDecimal score = totalScore.multiply(new BigDecimal(actualAccuracy))
-                    .setScale(0, BigDecimal.ROUND_HALF_UP);
-            // 确保分数在合理范围
-            if (score.compareTo(totalScore) > 0) score = totalScore;
-            if (score.compareTo(BigDecimal.ZERO) < 0) score = BigDecimal.ZERO;
+            Double presetScore = null;
+            if (presetCert != null && StringUtils.hasText(presetCert.getTheoryScore())) {
+                try {
+                    presetScore = Double.parseDouble(presetCert.getTheoryScore().trim());
+                } catch (NumberFormatException ignored) {
+                }
+            }
+
+            // 得分: 已指定成绩时直接采用;否则正确率随机 80% ~ 98% 后按比例折算
+            BigDecimal score;
+            double actualAccuracy;
+            if (presetScore != null && presetScore >= 0) {
+                score = BigDecimal.valueOf(presetScore).setScale(0, BigDecimal.ROUND_HALF_UP);
+                // 确保分数在合理范围
+                if (score.compareTo(totalScore) > 0) score = totalScore;
+                if (score.compareTo(BigDecimal.ZERO) < 0) score = BigDecimal.ZERO;
+                actualAccuracy = totalScore.doubleValue() > 0
+                        ? score.doubleValue() / totalScore.doubleValue() : 0d;
+            } else {
+                actualAccuracy = 0.80 + random.nextDouble() * 0.18;
+                actualAccuracy = Math.min(0.98, Math.max(0.80, actualAccuracy));
+                score = totalScore.multiply(new BigDecimal(actualAccuracy))
+                        .setScale(0, BigDecimal.ROUND_HALF_UP);
+                // 确保分数在合理范围
+                if (score.compareTo(totalScore) > 0) score = totalScore;
+                if (score.compareTo(BigDecimal.ZERO) < 0) score = BigDecimal.ZERO;
+            }
 
             // 正确率百分比
             BigDecimal accuracyPct = new BigDecimal(actualAccuracy * 100)
@@ -529,28 +560,11 @@ public class ExamManageServiceImpl extends ServiceImpl<ExamMapper, Exam> impleme
             record.setPaperId(exam != null ? exam.getPaperId() : null);
             // 交卷时间优先使用证书用户的颁发日期
             LocalDateTime submitTime = now;
-            try {
-                Student stu = studentMapper.selectById(studentId);
-                if (stu != null && StringUtils.hasText(stu.getIdCard()) && exam.getProfessionId() != null) {
-                    Profession prof = professionMapper.selectById(exam.getProfessionId());
-                    if (prof != null && StringUtils.hasText(prof.getName())) {
-                        Certificate cert = certificateMapper.selectOne(
-                                new LambdaQueryWrapper<Certificate>()
-                                        .eq(Certificate::getIdCard, stu.getIdCard())
-                                        .eq(Certificate::getProfession, prof.getName())
-                                        .isNotNull(Certificate::getIssueDate)
-                                        .orderByDesc(Certificate::getIssueDate)
-                                        .last("LIMIT 1"));
-                        if (cert != null && cert.getIssueDate() != null) {
-                            submitTime = cert.getIssueDate().atStartOfDay()
-                                    .plusHours(ThreadLocalRandom.current().nextLong(8, 25))
-                                    .plusMinutes(ThreadLocalRandom.current().nextLong(60))
-                                    .plusSeconds(ThreadLocalRandom.current().nextLong(60));
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                // 查询失败则用当前时间
+            if (presetCert != null && presetCert.getIssueDate() != null) {
+                submitTime = presetCert.getIssueDate().atStartOfDay()
+                        .plusHours(ThreadLocalRandom.current().nextLong(8, 25))
+                        .plusMinutes(ThreadLocalRandom.current().nextLong(60))
+                        .plusSeconds(ThreadLocalRandom.current().nextLong(60));
             }
             record.setSubmitTime(submitTime);
             record.setHasCertificate(0);
@@ -608,14 +622,13 @@ public class ExamManageServiceImpl extends ServiceImpl<ExamMapper, Exam> impleme
             }
 
             // ============ 自动考试也回写理论成绩到证书用户 ============
+            // syncTheoryScore 内部会跳过已指定理论成绩的证书(不覆盖上传的成绩),仅对无成绩证书回填
             try {
-                Student stu = studentMapper.selectById(studentId);
-                if (stu != null && StringUtils.hasText(stu.getIdCard()) && exam.getProfessionId() != null) {
+                if (stu != null && StringUtils.hasText(stu.getIdCard())) {
                     String scoreStr = score.setScale(0, BigDecimal.ROUND_HALF_UP).toPlainString();
                     // 优先用专业名称回写,certificate表中profession字段通常存的是中文名称
-                    Profession prof = professionMapper.selectById(exam.getProfessionId());
                     String professionForSync = (prof != null && StringUtils.hasText(prof.getName()))
-                            ? prof.getName() : exam.getProfessionId().toString();
+                            ? prof.getName() : String.valueOf(exam.getProfessionId());
                     certificateService.syncTheoryScore(stu.getIdCard(), professionForSync, scoreStr);
                 }
             } catch (Exception e) {
