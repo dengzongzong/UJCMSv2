@@ -49,6 +49,7 @@ import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Date;
@@ -450,6 +451,11 @@ public class CertificateController {
             }
             // 真正写入 templateId(覆盖式绑定)
             try {
+                // 颁发日期: 导入时未手工指定则保持为空, 此处以"绑定模板当天"作为颁发日期
+                // 必须先定颁发日期再生成编号, 保证证书编号中的日期与颁发日期一致
+                if (c.getIssueDate() == null) {
+                    c.setIssueDate(LocalDate.now());
+                }
                 // 绑定模板时生成证书编号(若尚未生成):证书编号只在绑定模板时才生成
                 // 使用模板的 cert_no_prefix/cert_no_middle 配置(模板未配置时回落到全局编号配置)
                 numberService.fillCertNoIfEmpty(c, template.getId());

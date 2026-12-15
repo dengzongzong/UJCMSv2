@@ -700,8 +700,8 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
                 }
             }
         }
-        // ====== 同一身份证号的证书记录保持一致: 报单机构/颁发日期/级别 ======
-        // 一人多专业时,每个专业的证书记录这三项应保持一致,从已有记录继承
+        // ====== 同一身份证号的证书记录保持一致: 报单机构/级别 ======
+        // 一人多专业时,每个专业的证书记录这两项应保持一致,从已有记录继承
         if (StringUtils.hasText(c.getIdCard())) {
             Certificate existing = this.getOne(new LambdaQueryWrapper<Certificate>()
                     .eq(Certificate::getIdCard, c.getIdCard())
@@ -711,16 +711,12 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
                 if (!StringUtils.hasText(c.getAgency())) {
                     c.setAgency(existing.getAgency());
                 }
-                if (c.getIssueDate() == null) {
-                    c.setIssueDate(existing.getIssueDate());
-                }
                 if (!StringUtils.hasText(c.getSkillLevel())) {
                     c.setSkillLevel(existing.getSkillLevel());
                 }
             }
         }
-        // 默认颁发日期 = 今天(继承后仍为空时才用默认值)
-        if (c.getIssueDate() == null) c.setIssueDate(LocalDate.now());
+        // 颁发日期: 未手工指定时保持为空,在"绑定证书模板"时写入绑定当天
         // 默认技能等级(继承后仍为空时才用默认值)
         if (!StringUtils.hasText(c.getSkillLevel())) c.setSkillLevel("高级");
 
@@ -797,6 +793,8 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
                                 .last("LIMIT 1"));
                 if (matched != null) {
                     c.setTemplateId(matched.getId());
+                    // 自动绑定同样视为"绑定动作": 颁发日期为空时取当天, 保证编号日期与颁发日期一致
+                    if (c.getIssueDate() == null) c.setIssueDate(LocalDate.now());
                     // 绑定模板时自动生成证书编号
                     numberService.fillCertNoIfEmpty(c, matched.getId());
                     this.updateById(c);
@@ -909,13 +907,18 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
         if (dto.getTemplateId() != null) {
             Certificate latest = this.getById(dto.getId());
             if (latest != null && !StringUtils.hasText(latest.getCertNo())) {
+                // 颁发日期为空时,以绑定模板当天作为颁发日期(必须在生成编号之前)
+                if (latest.getIssueDate() == null) {
+                    latest.setIssueDate(LocalDate.now());
+                }
                 // 使用模板的 cert_no_prefix/cert_no_middle 配置生成证书编号(模板未配置时回落到全局编号配置)
                 numberService.fillCertNoIfEmpty(latest, dto.getTemplateId());
                 this.update(new LambdaUpdateWrapper<Certificate>()
                         .eq(Certificate::getId, dto.getId())
                         .set(Certificate::getCertNo, latest.getCertNo())
                         .set(Certificate::getCertNoPrefix, latest.getCertNoPrefix())
-                        .set(Certificate::getCertNoMiddle, latest.getCertNoMiddle()));
+                        .set(Certificate::getCertNoMiddle, latest.getCertNoMiddle())
+                        .set(Certificate::getIssueDate, latest.getIssueDate()));
             }
         }
         // ====== 自动绑定证书模板: 按 certType 匹配同名模板(编辑时 certType 变更且未手动绑定模板) ======
@@ -932,12 +935,17 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
                     // 绑定模板时自动生成证书编号
                     Certificate latest2 = this.getById(dto.getId());
                     if (latest2 != null && !StringUtils.hasText(latest2.getCertNo())) {
+                        // 颁发日期为空时,以绑定当天作为颁发日期
+                        if (latest2.getIssueDate() == null) {
+                            latest2.setIssueDate(LocalDate.now());
+                        }
                         numberService.fillCertNoIfEmpty(latest2, matched.getId());
                         this.update(new LambdaUpdateWrapper<Certificate>()
                                 .eq(Certificate::getId, dto.getId())
                                 .set(Certificate::getCertNo, latest2.getCertNo())
                                 .set(Certificate::getCertNoPrefix, latest2.getCertNoPrefix())
-                                .set(Certificate::getCertNoMiddle, latest2.getCertNoMiddle()));
+                                .set(Certificate::getCertNoMiddle, latest2.getCertNoMiddle())
+                                .set(Certificate::getIssueDate, latest2.getIssueDate()));
                     }
                 }
             } catch (Exception e) {
@@ -2546,7 +2554,7 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
         if (StringUtils.hasText(effectiveCertType)) {
             c.setCertType(effectiveCertType.trim());
         }
-        // ====== 同一身份证号的证书记录保持一致: 报单机构/颁发日期/级别 ======
+        // ====== 同一身份证号的证书记录保持一致: 报单机构/级别 ======
         if (StringUtils.hasText(idCard)) {
             Certificate existing = this.getOne(new LambdaQueryWrapper<Certificate>()
                     .eq(Certificate::getIdCard, idCard)
@@ -2554,14 +2562,12 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
                     .last("LIMIT 1"));
             if (existing != null) {
                 c.setAgency(existing.getAgency());
-                c.setIssueDate(existing.getIssueDate());
                 c.setSkillLevel(existing.getSkillLevel());
             }
         }
-        // 继承后仍为空时使用默认值
-        if (c.getIssueDate() == null) c.setIssueDate(LocalDate.now());
+        // 颁发日期: 未手工指定时保持为空,在"绑定证书模板"时写入绑定当天
         if (!StringUtils.hasText(c.getSkillLevel())) c.setSkillLevel("高级");
-        // 自动生成学员编号(日期取自颁发日期=今天)
+        // 自动生成学员编号(日期取自颁发日期,颁发日期为空时按当天)
         numberService.fillStudentNoIfEmpty(c);
         // extra_json: 成绩为空(前端显示横杠)
         Map<String, Object> extra = new HashMap<>();
@@ -2587,6 +2593,8 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
                                 .last("LIMIT 1"));
                 if (matched != null) {
                     c.setTemplateId(matched.getId());
+                    // 自动绑定同样视为"绑定动作": 颁发日期为空时取当天
+                    if (c.getIssueDate() == null) c.setIssueDate(LocalDate.now());
                     numberService.fillCertNoIfEmpty(c, matched.getId());
                     this.updateById(c);
                 }
