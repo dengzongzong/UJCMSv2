@@ -1042,6 +1042,43 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
         }
     }
 
+    @Override
+    public int batchUpdateCertType(List<Long> ids, String certType) {
+        if (ids == null || ids.isEmpty()) {
+            throw new BusinessException("请至少选择一条证书记录");
+        }
+        String target = StringUtils.hasText(certType) ? certType.trim() : null;
+        // 目标类型必须在当前管理员授权范围内(未指定类型视为公共数据, 允许)
+        adminScopeService.checkCertType(target);
+        List<Certificate> certs = this.listByIds(ids);
+        if (certs == null || certs.isEmpty()) {
+            throw new BusinessException("证书记录不存在");
+        }
+        // 只能修改自己授权范围内(或未分类)的证书记录
+        List<Long> allowedIds = new ArrayList<>();
+        int skipped = 0;
+        for (Certificate c : certs) {
+            try {
+                adminScopeService.checkCertType(c.getCertType());
+                allowedIds.add(c.getId());
+            } catch (Exception e) {
+                skipped++;
+            }
+        }
+        if (allowedIds.isEmpty()) {
+            throw new BusinessException("无权限操作所选证书");
+        }
+        // 只写证书类型字段, 不触发模板自动绑定
+        this.update(new LambdaUpdateWrapper<Certificate>()
+                .in(Certificate::getId, allowedIds)
+                .set(Certificate::getCertType, target)
+                .set(Certificate::getUpdateTime, LocalDateTime.now()));
+        if (skipped > 0) {
+            log.warn("批量绑定证书类型: 有 {} 条证书不在当前管理员授权范围, 已跳过", skipped);
+        }
+        return allowedIds.size();
+    }
+
     /**
      * 解析 Excel(dry-run,只解析不入库)
      * - 返回成功行(待入库) + 失败行(原样回显给用户)

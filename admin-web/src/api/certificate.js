@@ -42,6 +42,11 @@ export function issueCertificates(data) {
   return request({ url: '/admin/certificate/issue', method: 'post', data })
 }
 
+// 批量绑定证书类型(只写证书类型字段, 不会自动绑定模板; certType 传空表示清空)
+export function batchUpdateCertType(data) {
+  return request({ url: '/admin/certificate/batch-cert-type', method: 'post', data })
+}
+
 /** 文件下载:返回 {blob, fileName},自动带 JWT 鉴权 */
 /**
  * 通用文件下载助手

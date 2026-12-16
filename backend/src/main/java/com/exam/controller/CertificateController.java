@@ -488,6 +488,30 @@ public class CertificateController {
         return m;
     }
 
+    /**
+     * 批量绑定证书类型
+     *
+     * <p>请求:{ certificateIds:[1,2,3], certType:"专项职业证书" }</p>
+     * <p>说明: 只写证书的 cert_type 字段, 不会因此自动绑定同名模板; certType 传空表示清空类型</p>
+     */
+    @PostMapping("/batch-cert-type")
+    public Result<Map<String, Object>> batchCertType(@RequestBody Map<String, Object> body) {
+        Object idsObj = body.get("certificateIds");
+        List<Long> ids = new ArrayList<>();
+        if (idsObj instanceof List) {
+            for (Object o : (List<?>) idsObj) {
+                if (o != null && !String.valueOf(o).trim().isEmpty()) {
+                    ids.add(Long.valueOf(String.valueOf(o)));
+                }
+            }
+        }
+        String certType = body.get("certType") == null ? null : String.valueOf(body.get("certType"));
+        int updated = certificateService.batchUpdateCertType(ids, certType);
+        Map<String, Object> data = new HashMap<>();
+        data.put("updatedCount", updated);
+        return Result.success("批量绑定证书类型完成:成功 " + updated + " 条", data);
+    }
+
     // ==================== 编号配置 ====================
 
     @GetMapping("/number-config")

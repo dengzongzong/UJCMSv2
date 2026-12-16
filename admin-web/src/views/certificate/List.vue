@@ -60,6 +60,7 @@
       <el-button type="info" icon="el-icon-position" size="small" :disabled="selection.length === 0" @click="onSwitchExamQr(1)">开启考试二维码</el-button>
       <el-button type="info" icon="el-icon-close" size="small" :disabled="selection.length === 0" @click="onSwitchExamQr(0)">关闭考试二维码</el-button>
       <el-button type="success" icon="el-icon-files" size="small" :disabled="selection.length === 0" @click="openBatchTemplateDialog">批量绑定模板</el-button>
+      <el-button type="success" icon="el-icon-collection-tag" size="small" :disabled="selection.length === 0" @click="openBatchCertTypeDialog">批量绑定证书类型</el-button>
       <el-button type="danger" icon="el-icon-delete" size="small" :disabled="selection.length === 0" @click="onDelete">批量删除</el-button>
     </div>
 
@@ -488,6 +489,27 @@
       </div>
     </el-dialog>
 
+    <!-- 批量"绑定证书类型"弹窗 -->
+    <el-dialog title="批量绑定证书类型" :visible.sync="batchCertTypeDialog.visible" width="500px" append-to-body>
+      <el-form label-width="110px" size="small">
+        <el-form-item label="选中证书">
+          <span>共 {{ selection.length }} 张证书</span>
+        </el-form-item>
+        <el-form-item label="证书类型">
+          <el-select v-model="batchCertTypeDialog.certType" placeholder="选择证书类型" clearable filterable style="width: 100%">
+            <el-option v-for="t in certTypeOptions" :key="t.id" :label="t.name" :value="t.name" />
+          </el-select>
+          <div style="color: #909399; font-size: 12px; line-height: 1.5; margin-top: 4px;">
+            只设置证书类型，不会自动绑定模板；不选择则清空所选证书的证书类型
+          </div>
+        </el-form-item>
+      </el-form>
+      <div slot="footer">
+        <el-button @click="batchCertTypeDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="batchCertTypeDialog.submitting" @click="onSubmitBatchCertType">确定</el-button>
+      </div>
+    </el-dialog>
+
     <!-- 下载格式选择弹窗 -->
     <el-dialog :title="downloadFormatDialog.allMode ? '批量下载(全部) - 选择格式' : '批量下载(选中) - 选择格式'" :visible.sync="downloadFormatDialog.visible" width="400px" append-to-body :close-on-click-modal="false">
       <div v-if="downloadFormatDialog.allMode" class="download-all-tip">
@@ -553,8 +575,10 @@ import {
   addPhoto,
   uploadPhotoForCertificate,
   issueCertificates,
+  batchUpdateCertType,
   certificateUserSync
 } from '@/api/certificate'
+import { certificateTypeList } from '@/api/certificateType'
 import { uploadFile as uploadRequest } from '@/api/upload'
 import { compressImage } from '@/utils/image'
 import { apiUrl } from '@/utils/apiBase'
@@ -615,6 +639,13 @@ export default {
         submitting: false,
         templateId: null
       },
+      // 批量绑定证书类型弹窗
+      batchCertTypeDialog: {
+        visible: false,
+        submitting: false,
+        certType: null
+      },
+      certTypeOptions: [],
       // 下载格式选择弹窗
       downloadFormatDialog: {
         visible: false,
@@ -658,6 +689,8 @@ export default {
     this.loadList()
     // 加载证书模板选项(行内"绑定模板"弹窗用)
     templateList().then(r => { this.templateOptions = r.data || [] }).catch(() => {})
+    // 加载证书类型选项(批量绑定证书类型弹窗用)
+    certificateTypeList().then(r => { this.certTypeOptions = r.data || [] }).catch(() => {})
   },
   activated() {
     this.loadList()
@@ -1267,6 +1300,42 @@ export default {
         this.$message.error('批量绑定失败: ' + (e.message || '未知错误'))
       } finally {
         this.batchTemplateDialog.submitting = false
+      }
+    },
+    // ====== 批量绑定证书类型 ======
+    openBatchCertTypeDialog() {
+      if (this.selection.length === 0) {
+        this.$message.warning('请先选择证书')
+        return
+      }
+      this.batchCertTypeDialog.certType = null
+      this.batchCertTypeDialog.visible = true
+    },
+    async onSubmitBatchCertType() {
+      const certType = this.batchCertTypeDialog.certType
+      if (!certType) {
+        try {
+          await this.$confirm(
+            '未选择证书类型,将清空所选 ' + this.selection.length + ' 张证书的证书类型,是否继续?',
+            '提示',
+            { type: 'warning' }
+          )
+        } catch (e) {
+          return
+        }
+      }
+      this.batchCertTypeDialog.submitting = true
+      try {
+        const ids = this.selection.map(c => c.id)
+        const res = await batchUpdateCertType({ certificateIds: ids, certType: certType || '' })
+        const data = (res && res.data) || {}
+        this.$message.success('批量绑定证书类型成功,共 ' + (data.updatedCount || ids.length) + ' 条')
+        this.batchCertTypeDialog.visible = false
+        this.loadList()
+      } catch (e) {
+        this.$message.error('批量绑定失败: ' + (e.message || '未知错误'))
+      } finally {
+        this.batchCertTypeDialog.submitting = false
       }
     },
     async onPreviewCert(row) {

@@ -92,6 +92,15 @@ public interface CertificateService extends IService<Certificate> {
     void delete(List<Long> ids);
 
     /**
+     * 批量绑定证书类型(只写 cert_type 字段, 不触发模板自动绑定)
+     *
+     * @param ids      证书ID列表
+     * @param certType 证书类型名称; 传空表示清空类型
+     * @return 实际更新成功的条数
+     */
+    int batchUpdateCertType(List<Long> ids, String certType);
+
+    /**
      * 解析 Excel(dry-run,只解析不入库)
      * - 返回 CertificateImportResult { dryRun: true, pendingRows, failedRows, dryRunToken }
      * - 真正入库由 commitImport 完成
