@@ -10,8 +10,10 @@ import com.exam.common.BusinessException;
 import com.exam.common.PageResult;
 import com.exam.entity.*;
 import com.exam.mapper.*;
+import com.exam.service.CertificateService;
 import com.exam.service.ExamRecordManageService;
 import com.exam.vo.ExamRecordExportVO;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,11 +22,13 @@ import org.springframework.util.StringUtils;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URLEncoder;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class ExamRecordManageServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRecord> implements ExamRecordManageService {
 
@@ -40,6 +44,8 @@ public class ExamRecordManageServiceImpl extends ServiceImpl<ExamRecordMapper, E
     private QuestionOptionMapper questionOptionMapper;
     @Autowired
     private ProfessionMapper professionMapper;
+    @Autowired
+    private CertificateService certificateService;
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -290,6 +296,39 @@ public class ExamRecordManageServiceImpl extends ServiceImpl<ExamRecordMapper, E
         update.setWrongCount(wrongCount);
         update.setPendingCount(pendingCount);
         this.updateById(update);
+        // 4. 人工批改完成后,把最终分数同步到证书的理论成绩
+        //    仅当所有待批改题目都已批改完(pendingCount==0)时才同步,避免写入半成品分数
+        if (pendingCount == 0) {
+            syncScoreToCertificate(record, totalScore);
+        }
+    }
+
+    /**
+     * 将考试记录的最终分数同步到对应证书的理论成绩。
+     * 人工批改属于管理员明确修正成绩, 允许覆盖证书上已有的理论成绩。
+     */
+    private void syncScoreToCertificate(ExamRecord record, BigDecimal totalScore) {
+        try {
+            if (record.getStudentId() == null || record.getExamId() == null) {
+                return;
+            }
+            Student student = studentMapper.selectById(record.getStudentId());
+            if (student == null || !StringUtils.hasText(student.getIdCard())) {
+                return;
+            }
+            Exam exam = examMapper.selectById(record.getExamId());
+            if (exam == null || exam.getProfessionId() == null) {
+                return;
+            }
+            Profession profession = professionMapper.selectById(exam.getProfessionId());
+            String professionKey = (profession != null && StringUtils.hasText(profession.getName()))
+                    ? profession.getName() : String.valueOf(exam.getProfessionId());
+            String scoreStr = totalScore.setScale(0, RoundingMode.HALF_UP).toPlainString();
+            certificateService.syncTheoryScore(student.getIdCard().trim(), professionKey, scoreStr, true);
+        } catch (Exception e) {
+            // 同步失败不影响批改结果
+            log.warn("人工批改后同步证书理论成绩失败: recordId={}, error={}", record.getId(), e.getMessage());
+        }
     }
 
     @Override

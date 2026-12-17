@@ -1175,6 +1175,11 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
 
     @Override
     public void syncTheoryScore(String idCard, String profession, String scoreStr) {
+        syncTheoryScore(idCard, profession, scoreStr, false);
+    }
+
+    @Override
+    public void syncTheoryScore(String idCard, String profession, String scoreStr, boolean overwrite) {
         if (!StringUtils.hasText(idCard) || !StringUtils.hasText(profession)) {
             log.warn("syncTheoryScore 参数为空: idCard={}, profession={}", idCard, profession);
             return;
@@ -1243,10 +1248,11 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
                 Object evalObj = extra.get("comprehensiveEvaluation");
                 boolean hasInitialEval = evalObj != null && StringUtils.hasText(String.valueOf(evalObj));
                 // 理论成绩已有指定值(上传时填写/手动编辑)则整条跳过,不覆盖用户数据
+                // 但人工批改(overwrite=true)属于管理员明确修正成绩, 应当覆盖
                 Object theoryObj = extra.get("theoryScore");
                 boolean hasInitialTheory = (theoryObj != null && StringUtils.hasText(String.valueOf(theoryObj)))
                         || StringUtils.hasText(cert.getTheoryScore());
-                if (hasInitialTheory) {
+                if (!overwrite && hasInitialTheory) {
                     log.info("syncTheoryScore 跳过已指定理论成绩的证书: certId={}, idCard={}, 已有成绩={}, 考试分数={}",
                             cert.getId(), idCard,
                             StringUtils.hasText(cert.getTheoryScore()) ? cert.getTheoryScore() : theoryObj,
@@ -1256,25 +1262,28 @@ public class CertificateServiceImpl extends ServiceImpl<CertificateMapper, Certi
 
                 // 理论成绩: 无指定成绩时才回填考试分数
                 extra.put("theoryScore", scoreStr);
-                // 综合测评: 已有初始数据则不覆盖; 没有则为"合格"
-                if (!hasInitialEval) {
-                    extra.put("comprehensiveEvaluation", "合格");
-                }
-                // 实操成绩: 已有初始数据则不覆盖; 没有则基于理论成绩合理推算
-                if (!hasInitialPractical) {
-                    try {
-                        double theory = Double.parseDouble(scoreStr);
-                        // 实操成绩在理论成绩 ±10 范围内,但不能低于60,也不能高于85
-                        int min = Math.max(60, (int) Math.floor(theory - 10));
-                        int max = Math.min(85, (int) Math.ceil(theory + 10));
-                        if (max <= min) max = min + 1;
-                        int practicalScore = random.nextInt(min, max + 1);
-                        extra.put("practicalScore", String.valueOf(practicalScore));
-                    } catch (NumberFormatException e) {
-                        // 理论成绩非数字时,实操成绩基于身份证号hash生成稳定值(60-85)
-                        int hash = Math.abs(idCard.hashCode());
-                        int practicalScore = 60 + (hash % 26);
-                        extra.put("practicalScore", String.valueOf(practicalScore));
+                // 人工批改(overwrite=true)只修正理论成绩, 不动实操成绩和综合测评
+                if (!overwrite) {
+                    // 综合测评: 已有初始数据则不覆盖; 没有则为"合格"
+                    if (!hasInitialEval) {
+                        extra.put("comprehensiveEvaluation", "合格");
+                    }
+                    // 实操成绩: 已有初始数据则不覆盖; 没有则基于理论成绩合理推算
+                    if (!hasInitialPractical) {
+                        try {
+                            double theory = Double.parseDouble(scoreStr);
+                            // 实操成绩在理论成绩 ±10 范围内,但不能低于60,也不能高于85
+                            int min = Math.max(60, (int) Math.floor(theory - 10));
+                            int max = Math.min(85, (int) Math.ceil(theory + 10));
+                            if (max <= min) max = min + 1;
+                            int practicalScore = random.nextInt(min, max + 1);
+                            extra.put("practicalScore", String.valueOf(practicalScore));
+                        } catch (NumberFormatException e) {
+                            // 理论成绩非数字时,实操成绩基于身份证号hash生成稳定值(60-85)
+                            int hash = Math.abs(idCard.hashCode());
+                            int practicalScore = 60 + (hash % 26);
+                            extra.put("practicalScore", String.valueOf(practicalScore));
+                        }
                     }
                 }
                 // 同时回写到 certificate 主表字段(理论成绩仅在无指定值时回填;实操和综合测评同步更新)

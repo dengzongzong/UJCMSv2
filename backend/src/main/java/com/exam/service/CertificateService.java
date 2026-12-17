@@ -162,6 +162,13 @@ public interface CertificateService extends IService<Certificate> {
     void syncTheoryScore(String idCard, String profession, String scoreStr);
 
     /**
+     * 回写理论成绩到证书(可指定是否覆盖已有成绩)
+     *
+     * @param overwrite true=人工批改场景, 覆盖证书上已有理论成绩; false=自动考试场景, 已有成绩不覆盖
+     */
+    void syncTheoryScore(String idCard, String profession, String scoreStr, boolean overwrite);
+
+    /**
      * 按列表筛选条件查询所有"已绑定模板"的证书 ID(用于批量下载全部)
      * 仅返回 template_id 非空的证书(可渲染的证书)
      */
